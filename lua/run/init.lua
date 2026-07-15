@@ -204,7 +204,7 @@ M.runfile = function(range, async)
 
     local default_suggestion = suggestion_hist[#suggestion_hist] or default_command
 
-    local on_confirm = function(input)
+    local on_confirm = function(input, meta)
         -- Continue execution inside callback since it's async
         if not input then
             return
@@ -252,7 +252,9 @@ M.runfile = function(range, async)
         end
 
         if config.options.history ~= nil and config.options.history.enable then
-            if default_command ~= input and default_suggestion ~= input and #input ~= 0 then
+            if meta and meta.history_index and not meta.changed then
+                M._promote_history_entry(history_key, meta.history_index, config.options.history.history_file, history)
+            elseif default_command ~= input and default_suggestion ~= input and #input ~= 0 then
                 -- Key is command (deterministic) and user choice is input (from prompt)
                 M._save(history_key, input, config.options.history.history_file,
                     history, default_command)
@@ -517,6 +519,32 @@ M._save = function(key, value, path, history, seed)
     while #history[key] > 10 do
         table.remove(history[key], 1)
     end
+
+    local file = io.open(path, "w");
+    if file == nil then
+        return
+    end
+    file:write(vim.fn.json_encode(history))
+    file:close()
+
+    history_cache.path = path
+    history_cache.history = history
+end
+
+---Move an existing history entry to the end without duplicating it.
+---@param key string history key
+---@param index integer entry index inside history[key]
+---@param path string history file path
+---@param history table full history table
+---@return nil
+M._promote_history_entry = function(key, index, path, history)
+    local entries = history[key]
+    if entries == nil or index < 1 or index > #entries then
+        return
+    end
+
+    local value = table.remove(entries, index)
+    table.insert(entries, value)
 
     local file = io.open(path, "w");
     if file == nil then

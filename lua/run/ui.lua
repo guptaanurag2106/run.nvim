@@ -9,14 +9,14 @@ M.input = function(opts, on_confirm)
     local buf = vim.api.nvim_create_buf(false, true)
 
     -- Position at the very bottom
-    local row = vim.o.lines - 2 -- -1 for command line, and 1 for new window
+    local rows = vim.o.lines - 2 -- -1 for command line, and 1 for new window
     if vim.o.cmdheight == 0 then
-        row = vim.o.lines - 1
+        rows = vim.o.lines - 1
     end
 
     local win_opts = {
         relative = "editor",
-        row = row,
+        row = rows,
         col = 0,
         width = vim.o.columns,
         height = 1,
@@ -33,9 +33,13 @@ M.input = function(opts, on_confirm)
         end
     end
 
+    local history_count = #lines
+
     if #opts.default > 0 then
         table.insert(lines, opts.default)
     end
+
+    local original_lines = vim.deepcopy(lines)
 
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 
@@ -84,10 +88,14 @@ M.input = function(opts, on_confirm)
     end
 
     map({ "i", "n" }, "<CR>", function()
+        local row = vim.api.nvim_win_get_cursor(win)[1]
         local line = vim.api.nvim_get_current_line()
         vim.cmd.stopinsert()
         close()
-        on_confirm(line)
+        on_confirm(line, {
+            history_index = row <= history_count and row or nil,
+            changed = line ~= original_lines[row],
+        })
     end)
 
     map("i", "<C-c>", function()
