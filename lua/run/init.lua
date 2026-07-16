@@ -516,7 +516,7 @@ M._save = function(key, value, path, history, seed)
 
     table.insert(history[key], value)
 
-    while #history[key] > 10 do
+    while #history[key] > 50 do
         table.remove(history[key], 1)
     end
 
