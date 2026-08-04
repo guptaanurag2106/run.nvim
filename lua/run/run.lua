@@ -31,6 +31,7 @@ local append_to_qflist = function(data, populate_qflist)
                     index = i,
                     start = qf_entries.location.start,
                     finish = qf_entries.location.finish,
+                    hl_group = qf_entries.location.hl_group,
                 })
             end
         end
@@ -182,17 +183,11 @@ local on_stream_data = function(buf, win, data, state, populate_qflist, stream_n
 
         local highlightLocs = append_to_qflist(data, populate_qflist)
         for _, loc in ipairs(highlightLocs) do
-            if stream_name == "stdout" then
-                vim.hl.range(buf, ns_id, "DiagnosticInfo", { line_count + loc.index - 2, loc.start },
-                    { line_count + loc.index - 2, loc.finish })
-                vim.hl.range(buf, ns_id, "Underlined", { line_count + loc.index - 2, loc.start },
-                    { line_count + loc.index - 2, loc.finish })
-            else
-                vim.hl.range(buf, ns_id, "DiagnosticError", { line_count + loc.index - 2, loc.start },
-                    { line_count + loc.index - 2, loc.finish })
-                vim.hl.range(buf, ns_id, "Underlined", { line_count + loc.index - 2, loc.start },
-                    { line_count + loc.index - 2, loc.finish })
-            end
+            local hl_group = loc.hl_group or (stream_name == "stdout" and "DiagnosticInfo" or "DiagnosticError")
+            vim.hl.range(buf, ns_id, hl_group, { line_count + loc.index - 2, loc.start },
+                { line_count + loc.index - 2, loc.finish })
+            vim.hl.range(buf, ns_id, "Underlined", { line_count + loc.index - 2, loc.start },
+                { line_count + loc.index - 2, loc.finish })
         end
 
         if stream_name == "stderr" and config.options.highlight_stderr_full then

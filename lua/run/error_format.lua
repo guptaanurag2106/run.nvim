@@ -6,6 +6,36 @@
 
 local M = {}
 
+local severity_info = {
+    error = { qf_type = "E", hl_group = "DiagnosticError" },
+    warning = { qf_type = "W", hl_group = "DiagnosticWarn" },
+    info = { qf_type = "I", hl_group = "DiagnosticInfo" },
+    note = { qf_type = "N", hl_group = "DiagnosticHint" },
+}
+
+---severity classification for matched error-format lines.
+---@param line string
+---@param text string|nil
+---@return table|nil
+M.severity = function(line, text)
+    local s = ((text or "") .. " " .. (line or "")):lower()
+
+    if s:match("%f[%a]error%f[%A]") or s:match("%f[%a]fatal%f[%A]") then
+        return severity_info.error
+    end
+    if s:match("%f[%a]warning%f[%A]") or s:match("%f[%a]warn%f[%A]") then
+        return severity_info.warning
+    end
+    if s:match("%f[%a]info%f[%A]") or s:match("%f[%a]information%f[%A]") then
+        return severity_info.info
+    end
+    if s:match("%f[%a]note%f[%A]") or s:match("%f[%a]hint%f[%A]") then
+        return severity_info.note
+    end
+
+    return nil
+end
+
 local function is_valid_filename(str)
     if not str or str == "" then
         return false
@@ -364,21 +394,24 @@ end
 
 ---Convenience wrapper around `match()` for `append_to_qflist`.
 ---@param line string
----@return table|nil  { entry = {filename,lnum,col,text}, location = {start,finish} }
+---@return table|nil  { entry = {filename,lnum,col,text,type}, location = {start,finish,hl_group} }
 M.to_qf_entry = function(line)
     local m = M.match(line)
     if not m then
         return nil
     end
+    local severity = M.severity(line, m.text)
     local entry = {
         filename = m.file,
         lnum = tonumber(m.lnum),
         col = tonumber(m.col),
         text = m.text,
+        type = severity and severity.qf_type or nil,
     }
     local location = {
         start = m.loc_start,
         finish = m.loc_end,
+        hl_group = severity and severity.hl_group or nil,
     }
     return { entry = entry, location = location }
 end
