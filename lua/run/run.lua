@@ -81,16 +81,17 @@ M.run_sync = function(cmd, curr_dir, populate_qflist, open_qflist)
         vim.notify("\nCommand failed with code: " .. result.code, vim.log.levels.ERROR)
     end
 
+    local locations = {}
     if populate_qflist then
         qflist_replace_next = true
-        append_to_qflist({ result.stdout, result.stderr }, true)
+        locations = append_to_qflist({ result.stdout, result.stderr }, true)
     end
 
-    if result.code ~= 0 and populate_qflist then
+    if #locations > 0 and populate_qflist then
         vim.cmd("silent! cfirst")
     end
 
-    if result.code ~= 0 and open_qflist then
+    if #locations > 0 and open_qflist then
         -- open trouble.nvim quickfix otherwise just copen
         local ok1, trouble = pcall(require, "trouble")
         if ok1 then
@@ -182,6 +183,7 @@ local on_stream_data = function(buf, win, data, state, populate_qflist, stream_n
         vim.api.nvim_buf_set_lines(buf, line_count - 1, line_count - 1, false, data)
 
         local highlightLocs = append_to_qflist(data, populate_qflist)
+        state.qf_count = state.qf_count + #highlightLocs
         for _, loc in ipairs(highlightLocs) do
             local hl_group = loc.hl_group or (stream_name == "stdout" and "DiagnosticInfo" or "DiagnosticError")
             vim.hl.range(buf, ns_id, hl_group, { line_count + loc.index - 2, loc.start },
@@ -204,10 +206,16 @@ local on_stream_data = function(buf, win, data, state, populate_qflist, stream_n
 end
 
 local flush_pending_data = function(buf, win, state, populate_qflist)
-    on_stream_data(buf, win, { state.stdout_pending },
-        { stdout_pending = "", stderr_pending = "" }, populate_qflist, "stdout")
-    on_stream_data(buf, win, { state.stderr_pending },
-        { stdout_pending = "", stderr_pending = "" }, populate_qflist, "stderr")
+    local stdout_pending = state.stdout_pending
+    local stderr_pending = state.stderr_pending
+    state.stdout_pending = ""
+    state.stderr_pending = ""
+    if stdout_pending ~= "" then
+        on_stream_data(buf, win, { stdout_pending }, state, populate_qflist, "stdout")
+    end
+    if stderr_pending ~= "" then
+        on_stream_data(buf, win, { stderr_pending }, state, populate_qflist, "stderr")
+    end
 end
 
 local should_focus_output_win = function(exit_code)
@@ -260,7 +268,10 @@ M.run_async = function(cmd, curr_dir, populate_qflist, open_qflist)
 
     local state = {
         stdout_pending = "",
-        stderr_pending = ""
+        stderr_pending = "",
+        -- if program exits with non-zero code but doesn't put anything in quickfix
+        -- we don't want to jump to first (maybe some old entry from some other process)
+        qf_count = 0
     }
 
     local job_id = vim.fn.jobstart(cmd, {
@@ -319,9 +330,12 @@ M.run_async = function(cmd, curr_dir, populate_qflist, open_qflist)
                     end
                 end
 
-                if exit_code ~= 0 and populate_qflist then
+                if populate_qflist then
                     vim.schedule(function()
-                        vim.cmd("silent! cfirst")
+                        -- check this after the flush_pending_data's 2 schedule have completed
+                        if state.qf_count > 0 then
+                            vim.cmd("silent! cfirst")
+                        end
                     end)
                 end
 
