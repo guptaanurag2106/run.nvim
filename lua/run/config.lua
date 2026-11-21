@@ -105,12 +105,12 @@ local defaults = {
             description = "Compiles and runs C++ file",
         },
         [".java"] = {
-            command = "javac %f && java -cp %d %1",
-            description = "Compiles and runs Java file",
+            command = "java %1",
+            description = "Runs Java source file (requires JDK 11+)",
         },
         [".md"] = {
-            command = "pandoc %f -o %1.html",
-            description = "Converts Markdown to HTML and opens it",
+            command = "go-grip %1",
+            description = "Previews Markdown files with go-grip",
         },
         [".json"] = {
             command = "jq . %f",
@@ -140,7 +140,7 @@ local defaults = {
     action_function = function(file_list, _curr_dir)
         -- return <cmd>, <requires_completion>
         if #file_list == 1 and file_list[1] == "Makefile" then
-            return "make -B", false
+            return "make -k", false
         end
 
         local has_go_marker = false

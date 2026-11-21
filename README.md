@@ -182,7 +182,7 @@ require("run").setup({
   action_function = function(file_list, curr_dir)
       -- return <cmd>, <requires_completion>
       if #file_list == 1 and file_list[1] == "Makefile" then
-          return "make -B", false
+          return "make -k", false
       end
 
        local has_go_marker = false
@@ -254,9 +254,9 @@ Run.nvim comes with sensible defaults for common file types:
 -   Rust (`.rs`): `rustc %f -o a.out && ./a.out`
 -   Zig (`.zig`): `zig run %f`
 -   JavaScript/TypeScript (`.js`, `.ts`): Runs with Node.js/ts-node
--   Java (`.java`, `.jar`): Compiles and runs Java files or runs JARs
+-   Java (`.java`, `.jar`): Runs Java source files with Java 11+ source-file mode, or runs JARs
 -   C/C++ (`.c`, `.cpp`): Compiles source files and runs `a.out`
--   Markdown (`.md`): Converts to HTML with pandoc
+-   Markdown (`.md`): Previews with `go-grip`
 -   JSON/CSV: Pretty-prints JSON with `jq` or displays CSV with `column`
 -   Media (`.mp4`, `.mp3`): Opens with VLC
 -   Web/PDF (`.html`, `.pdf`): Opens in default viewer/browser
@@ -273,6 +273,7 @@ You can override any of these or add your own in the configuration.
 ## Requirements
 
 -   Neovim >= 0.10 (required for `vim.system`) — older versions may not support sync commands.
+-   `go-grip` is needed for the default `.md` action; Java source-file mode needs JDK 11+.
 
 ## Limitations / Drawbacks
 

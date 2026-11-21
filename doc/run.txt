@@ -32,6 +32,7 @@ Emacs references:
 
 - Neovim >= 0.10.0 (required for vim.system)
 - Oil.nvim (recommended, but optional with custom browser integrations)
+- Programs needed by the default commands (like java/make/go-grip/go etc.)
 
 ==============================================================================
 3. SETUP                                                             *run-setup*
