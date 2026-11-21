@@ -40,33 +40,33 @@ local function is_valid_filename(str)
     if not str or str == "" then
         return false
     end
+    local label = str:lower()
+    if label == "error" or label == "fatal" or label == "warning" or label == "warn"
+        or label == "info" or label == "note" or label == "hint" then
+        return false
+    end
     -- Must not be purely numeric
     if str:match("^%d+$") then
         return false
     end
-    local basename = str:match("([^/\\]+)$") or str
+    local basename = str:match("([^/\\]+)$")
+    if not basename then
+        return false
+    end
     -- Basename must contain at least one letter
     if not basename:match("%a") then
         return false
     end
     -- If bare name (no separators), must not start with dash (likely a flag)
-    if not str:match("[/\\]") and basename:match("^%-") then
+    if basename == str and str:sub(1, 1) == "-" then
         return false
     end
-    -- Basename must not contain brackets (make error artifacts, etc.)
-    if basename:match("[%[%]]") then
-        return false
-    end
-    -- Basename must not contain quotes or pipes (diff/string literals)
-    if basename:match("[\"|]") then
-        return false
-    end
-    -- If has separators, must not end with one
-    if str:match("[/\\]$") then
+    -- Basename must not contain brackets, quotes, or pipes
+    if basename:match("[%[%]\"|]") then
         return false
     end
     -- If filename is 'zsh'
-    if str:match("zsh") then
+    if str:find("zsh", 1, true) then
         return false
     end
     return true
@@ -237,6 +237,21 @@ M.match = function(line)
                 text = msg,
                 loc_start = 0,
                 loc_end = #file + #lnum + 2,
+            }
+        end
+    end
+
+    do
+        -- Generic filename: msg (line number unavailable)
+        local file, msg = line:match("^([^:]+):%s*(.+)$")
+        if file and msg and is_valid_filename(file) then
+            return {
+                file = file,
+                lnum = "1",
+                col = "0",
+                text = msg,
+                loc_start = 0,
+                loc_end = #file + 1,
             }
         end
     end
