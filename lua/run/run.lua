@@ -150,7 +150,7 @@ local create_reuse_win = function(window_name)
     return buf, win
 end
 
-local on_stream_data = function(buf, win, data, state, populate_qflist, stream_name)
+local on_stream_data = function(buf, win, data, state, populate_qflist, stream_name, flush)
     if not data or #data == 0 or (#data == 1 and data[#data] == "") then
         return
     end
@@ -160,23 +160,25 @@ local on_stream_data = function(buf, win, data, state, populate_qflist, stream_n
             return
         end
 
-        if stream_name == "stdout" then
-            data[1] = state.stdout_pending .. data[1]
-            if #data > 1 then
-                state.stdout_pending = data[#data]
-                data[#data] = nil
-            end
-        else
-            data[1] = state.stderr_pending .. data[1]
-            if #data > 1 then
-                state.stderr_pending = data[#data]
-                data[#data] = nil
-            end
+        local pending_key = stream_name == "stdout" and "stdout_pending" or "stderr_pending"
+        data[1] = state[pending_key] .. data[1]
+        state[pending_key] = ""
+
+        local has_trailing_newline = data[#data] == ""
+        if has_trailing_newline then
+            data[#data] = nil
+        elseif not flush then
+            state[pending_key] = data[#data]
+            data[#data] = nil
         end
 
         for i, _ in ipairs(data) do
             -- vim represents NUL characters with \n
             data[i] = data[i]:gsub("\n", "")
+        end
+
+        if #data == 0 then
+            return
         end
 
         local line_count = vim.api.nvim_buf_line_count(buf)
@@ -211,10 +213,10 @@ local flush_pending_data = function(buf, win, state, populate_qflist)
     state.stdout_pending = ""
     state.stderr_pending = ""
     if stdout_pending ~= "" then
-        on_stream_data(buf, win, { stdout_pending }, state, populate_qflist, "stdout")
+        on_stream_data(buf, win, { stdout_pending }, state, populate_qflist, "stdout", true)
     end
     if stderr_pending ~= "" then
-        on_stream_data(buf, win, { stderr_pending }, state, populate_qflist, "stderr")
+        on_stream_data(buf, win, { stderr_pending }, state, populate_qflist, "stderr", true)
     end
 end
 
