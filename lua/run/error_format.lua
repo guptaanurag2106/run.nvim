@@ -4,6 +4,7 @@
 
 --- WARN: Some of these regexes and patterns have been written by AI
 
+local utils = require("run.utils")
 local M = {}
 
 local severity_info = {
@@ -410,14 +411,27 @@ end
 ---Convenience wrapper around `match()` for `append_to_qflist`.
 ---@param line string
 ---@return table|nil  { entry = {filename,lnum,col,text,type}, location = {start,finish,hl_group} }
-M.to_qf_entry = function(line)
+M.to_qf_entry = function(line, cwd)
     local m = M.match(line)
     if not m then
         return nil
     end
+
+    local file = m.file
+    if vim.fn.isabsolutepath(file) ~= 1 then
+        cwd = cwd and cwd ~= "" and cwd or vim.fn.getcwd()
+        if vim.fn.isabsolutepath(cwd) ~= 1 then
+            cwd = vim.fn.fnamemodify(cwd, ":p")
+        end
+        file = utils.path_join(cwd, file)
+    end
+    if vim.fn.filereadable(file) ~= 1 then
+        return nil
+    end
+
     local severity = M.severity(line, m.text)
     local entry = {
-        filename = m.file,
+        filename = file,
         lnum = tonumber(m.lnum),
         col = tonumber(m.col),
         text = m.text,

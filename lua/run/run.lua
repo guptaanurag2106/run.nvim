@@ -17,14 +17,14 @@ end
 
 ---Parse lines of text and appends to quickfix list
 ---@param data table Array of text blocks (stdout/stderr lines)
-local append_to_qflist = function(data, populate_qflist)
+local append_to_qflist = function(data, populate_qflist, cwd)
     local entries = {}
     local locations = {}
     for i, block in ipairs(data) do
         -- \r may not come as a new line so manually split on that
         local lines = vim.split(block, "[\r\n]+", { trimempty = true })
         for _, line in ipairs(lines) do
-            local qf_entries = error_format.to_qf_entry(line)
+            local qf_entries = error_format.to_qf_entry(line, cwd)
             if qf_entries ~= nil then
                 table.insert(entries, qf_entries.entry)
                 table.insert(locations, {
@@ -84,7 +84,7 @@ M.run_sync = function(cmd, curr_dir, populate_qflist, open_qflist)
     local locations = {}
     if populate_qflist then
         qflist_replace_next = true
-        locations = append_to_qflist({ result.stdout, result.stderr }, true)
+        locations = append_to_qflist({ result.stdout, result.stderr }, true, curr_dir)
     end
 
     if #locations > 0 and populate_qflist then
@@ -150,7 +150,7 @@ local create_reuse_win = function(window_name)
     return buf, win
 end
 
-local on_stream_data = function(buf, win, data, state, populate_qflist, stream_name, flush)
+local on_stream_data = function(buf, win, data, state, populate_qflist, stream_name, cwd, flush)
     if not data or #data == 0 or (#data == 1 and data[#data] == "") then
         return
     end
@@ -184,7 +184,7 @@ local on_stream_data = function(buf, win, data, state, populate_qflist, stream_n
         local line_count = vim.api.nvim_buf_line_count(buf)
         vim.api.nvim_buf_set_lines(buf, line_count - 1, line_count - 1, false, data)
 
-        local highlightLocs = append_to_qflist(data, populate_qflist)
+        local highlightLocs = append_to_qflist(data, populate_qflist, cwd)
         state.qf_count = state.qf_count + #highlightLocs
         for _, loc in ipairs(highlightLocs) do
             local hl_group = loc.hl_group or (stream_name == "stdout" and "DiagnosticInfo" or "DiagnosticError")
@@ -207,16 +207,16 @@ local on_stream_data = function(buf, win, data, state, populate_qflist, stream_n
     end)
 end
 
-local flush_pending_data = function(buf, win, state, populate_qflist)
+local flush_pending_data = function(buf, win, state, populate_qflist, cwd)
     local stdout_pending = state.stdout_pending
     local stderr_pending = state.stderr_pending
     state.stdout_pending = ""
     state.stderr_pending = ""
     if stdout_pending ~= "" then
-        on_stream_data(buf, win, { stdout_pending }, state, populate_qflist, "stdout", true)
+        on_stream_data(buf, win, { stdout_pending }, state, populate_qflist, "stdout", cwd, true)
     end
     if stderr_pending ~= "" then
-        on_stream_data(buf, win, { stderr_pending }, state, populate_qflist, "stderr", true)
+        on_stream_data(buf, win, { stderr_pending }, state, populate_qflist, "stderr", cwd, true)
     end
 end
 
@@ -259,6 +259,7 @@ M.run_async = function(cmd, curr_dir, populate_qflist, open_qflist)
         "--------------------------------------------------------------------------------",
         "",
     })
+    vim.b[buf].run_cwd = curr_dir
 
     vim.hl.range(buf, ns_id, "Directory", { 0, 0 }, { 0, -1 }, { inclusive = true })
     vim.hl.range(buf, ns_id, "Title", { 1, 0 }, { 1, -1 }, { inclusive = true })
@@ -280,27 +281,27 @@ M.run_async = function(cmd, curr_dir, populate_qflist, open_qflist)
         cwd = curr_dir,
         detach = false,
         on_stdout = function(_, data, name)
-            on_stream_data(buf, win, data, state, populate_qflist, name)
+            on_stream_data(buf, win, data, state, populate_qflist, name, curr_dir)
         end,
 
         on_stderr = function(_, data, name)
-            on_stream_data(buf, win, data, state, populate_qflist, name)
+            on_stream_data(buf, win, data, state, populate_qflist, name, curr_dir)
         end,
 
         on_exit = function(id, exit_code)
             vim.schedule(function()
+                local end_time = vim.uv.hrtime() -- FIX: includes time for parsing inserting etc
                 if M.job_id == id then
                     M.job_id = nil
                 end
                 if vim.api.nvim_buf_is_loaded(buf) then
-                    flush_pending_data(buf, win, state, populate_qflist)
-
-                    local end_time = vim.uv.hrtime() -- FIX: includes time for parsing inserting etc
 
                     local elapsed_time_ns = end_time - start_time
                     local elapsed_time_s = elapsed_time_ns / 1e9
                     local seconds = math.floor(elapsed_time_s)
                     local milliseconds = math.floor((elapsed_time_s - seconds) * 1000)
+
+                    flush_pending_data(buf, win, state, populate_qflist, curr_dir)
 
                     local line_count = vim.api.nvim_buf_line_count(buf)
                     local message
@@ -364,16 +365,17 @@ M.run_async = function(cmd, curr_dir, populate_qflist, open_qflist)
     M.job_id = job_id
 
     vim.keymap.set("n", "<CR>", function()
-        local m = error_format.match(vim.api.nvim_get_current_line())
-        if m then
+        local qf_entry = error_format.to_qf_entry(vim.api.nvim_get_current_line(), vim.b.run_cwd)
+        if qf_entry then
             local target_win = vim.b.run_orig_win
             if target_win and vim.api.nvim_win_is_valid(target_win) then
                 vim.api.nvim_set_current_win(target_win)
             end
-            vim.cmd(string.format("edit +%d %s", tonumber(m.lnum), m.file))
-            if tonumber(m.col) > 0 then
-                vim.api.nvim_win_set_cursor(0, { tonumber(m.lnum), tonumber(m.col) - 1 })
-            end
+            vim.api.nvim_cmd({ cmd = "edit", args = { qf_entry.entry.filename } }, {})
+            vim.api.nvim_win_set_cursor(0, {
+                qf_entry.entry.lnum,
+                math.max(qf_entry.entry.col - 1, 0),
+            })
         end
     end, { buffer = buf, noremap = true, silent = true })
 
