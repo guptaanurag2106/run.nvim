@@ -4,7 +4,7 @@ local M = {}
 
 local defaults = {
     current_browser = "oil",
-    ask_confirmation = true,
+    ask_confirmation = false,
     use_custom_ui = true,
     ui = {
         border = "none",

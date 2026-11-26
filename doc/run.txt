@@ -43,7 +43,7 @@ Example configuration with default values:
       -- File browser to use (default: "oil")
       current_browser = "oil",
       -- Ask for confirmation before executing commands
-      ask_confirmation = true,
+      ask_confirmation = false
       -- Use custom input UI instead of vim.ui.input
       use_custom_ui = true,
       -- open_cmd, default is auto-detected based on OS
@@ -189,7 +189,7 @@ Example configuration with default values:
 *current_browser*             String (default: "oil")
     The file browser to use for getting files and directories.
 
-*ask_confirmation*            Boolean (default: true)  
+*ask_confirmation*            Boolean (default: false)  
     Whether to ask for confirmation before running commands.
 
 *use_custom_ui*               Boolean (default: true)  
